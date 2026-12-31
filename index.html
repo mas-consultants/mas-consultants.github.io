@@ -212,6 +212,7 @@ svg text{fill:var(--muted);font-family:var(--body)}
 #masBar .in{max-width:1240px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;gap:10px}
 #masBar img{width:34px;height:34px;border-radius:8px;background:#fff}
 #masBar .t{font-weight:700;font-size:15px;line-height:1.2}#masBar .t small{display:block;font-weight:400;font-size:12px;opacity:.85}
+@media(max-width:600px){#masBar .in{flex-wrap:wrap;gap:6px}#masBar .sp{flex-basis:100%;height:0}#masBar button{font-size:12px;padding:6px 10px}}
 #masBar .sp{flex:1}#masBar button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 #masLogin{position:fixed;inset:0;background:#eef0ec;z-index:10000;display:flex;align-items:center;justify-content:center;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl;padding:16px}
 #masLogin .card{background:#fff;border:1px solid #d6dbd5;border-radius:14px;padding:26px 22px;width:100%;max-width:360px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.06)}
@@ -269,7 +270,7 @@ function showLogin(msg){
     return false;};
   setTimeout(function(){var i=document.getElementById('masPin');if(i&&!i.value)i.focus();},50);
 }
-function logout(silent){ if(TOK&&!silent){rpc('logout').catch(function(){});} TOK=null;try{localStorage.removeItem('mas_tok'); if(!silent) localStorage.removeItem('mas_pin');}catch(e){} location.reload(); }
+function logout(silent){ if(TOK&&!silent){ try{ if(navigator.serviceWorker&&navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function(r){return r.pushManager&&r.pushManager.getSubscription();}).then(function(sb){ if(sb){ rpc('pushUnsub',{endpoint:sb.endpoint}).catch(function(){}); sb.unsubscribe(); } }).catch(function(){}); }catch(e){} rpc('logout').catch(function(){});} TOK=null;try{localStorage.removeItem('mas_tok'); if(!silent) localStorage.removeItem('mas_pin');}catch(e){} location.reload(); }
 
 /* ---------- data store (Firestore-like shim used by the page) ---------- */
 function snap(col){return {docs:(STORE[col]||[]).map(function(d){return {id:d.id,data:function(){return JSON.parse(JSON.stringify(d.data));}};})};}
@@ -332,11 +333,11 @@ function whenReady(){return new Promise(function(res){ if(READY) res(); else rea
 /* ---------- top bar + settings ---------- */
 function bar(){
   var b=document.createElement('div');b.id='masBar';
-  b.innerHTML='<div class="in"><img src="'+LOGO+'" alt="MAS"><div class="t">MAS Customer<small>أهلاً، '+esc(ME.name)+(ME.role==='admin'?' — مدير النظام':'')+'</small></div><div class="sp"></div><button id="masInst" style="display:none">📲 تثبيت التطبيق</button><button id="masSet">الإعدادات</button><button id="masOut">خروج</button></div>';
+  b.innerHTML='<div class="in"><img src="'+LOGO+'" alt="MAS"><div class="t">MAS Customer<small>أهلاً، '+esc(ME.name)+(ME.role==='admin'?' — مدير النظام':'')+'</small></div><div class="sp"></div><button id="masBell" style="display:none">🔔 فعّل الإشعارات</button><button id="masInst" style="display:none">📲 تثبيت</button><button id="masSet">الإعدادات</button><button id="masOut">خروج</button></div>';
   document.body.insertBefore(b,document.body.firstChild);
   document.getElementById('masOut').onclick=function(){logout();};
   document.getElementById('masSet').onclick=settings;
-  instBtn();
+  instBtn(); pushInit();
 }
 function flat(o,p,out){out=out||[];Object.keys(o||{}).forEach(function(k){var v=o[k],key=p?p+'.'+k:k;
   if(v&&typeof v==='object'&&!Array.isArray(v))flat(v,key,out);else out.push([key,v]);});return out;}
@@ -415,6 +416,34 @@ function instBtn(){var b=document.getElementById('masInst');if(!b)return;
     else if(ios) alert('للتثبيت على الآيفون: دوس زر المشاركة ⬆️ تحت، وبعدين «إضافة إلى الشاشة الرئيسية».');
     else alert('للتثبيت من كروم أو إيدج:\n1) دوس ⋮ (التلات نقط فوق)\n2) «الإرسال والحفظ والمشاركة» أو «التطبيقات»\n3) «تثبيت الصفحة كتطبيق» أو «تثبيت MAS Customer»\n\nعلى أندرويد: ⋮ ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'); };
 }
+
+var VAPID='BG9GXeWubOfF0XGF814fBreBztsNsM1hyJpWinw3mvKruJ_ASa-unOkkkMVbnm7xNKk4wqdHvBOw7VeD37SH6Gk';
+function u8(b){b=b.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';var r=atob(b),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o;}
+function pushSupported(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
+function pushSubscribe(){
+  return navigator.serviceWorker.ready.then(function(reg){
+    return reg.pushManager.getSubscription().then(function(sb){return sb||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(VAPID)});});
+  }).then(function(sb){return rpc('pushSub',{endpoint:sb.endpoint,ua:navigator.userAgent});});
+}
+function pushInit(){
+  var b=document.getElementById('masBell'); if(!b) return;
+  var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  if(!pushSupported()){
+    if(ios&&!isStandalone()){ b.style.display=''; b.onclick=function(){alert('عشان الإشعارات توصلك على الآيفون:\n1) ثبّت التطبيق: زر المشاركة ⬆️ ← «إضافة إلى الشاشة الرئيسية»\n2) افتحه من الأيقونة اللي على الشاشة\n3) دوس «🔔 فعّل الإشعارات»');}; }
+    return;
+  }
+  if(Notification.permission==='granted'){ b.style.display='none'; pushSubscribe().catch(function(){}); return; }
+  b.style.display='';
+  b.onclick=function(){
+    if(Notification.permission==='denied'){ alert('الإشعارات مقفولة للتطبيق ده من المتصفح.\nافتح إعدادات الموقع (علامة 🔒 جنب الرابط) وخلّي «الإشعارات» = سماح، وبعدين دوس الزرار تاني.'); return; }
+    Notification.requestPermission().then(function(r){
+      if(r!=='granted') return;
+      return pushSubscribe().then(function(){ b.style.display='none'; alert('تمام ✅ الإشعارات اتفعّلت، هيوصلك كل تحديث جديد على الجهاز ده.'); });
+    }).catch(function(e){ alert('معرفتش أفعّل الإشعارات: '+(e&&e.message||e)); });
+  };
+}
+try{ var hm=location.hash.match(/tab=([\w-]+)/); if(hm){ localStorage.setItem('l171-tab',hm[1]); history.replaceState(null,'',location.pathname); } }catch(e){}
+if(navigator.serviceWorker) navigator.serviceWorker.addEventListener('message',function(e){ var t=e.data&&e.data.masTab; if(!t) return; var btn=document.querySelector('nav.tabs button[data-tab="'+t+'"]'); if(btn) btn.click(); });
 document.addEventListener('DOMContentLoaded',boot);
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(function(){});}
 })();
