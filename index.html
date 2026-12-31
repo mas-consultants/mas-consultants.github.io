@@ -219,6 +219,7 @@ svg text{fill:var(--muted);font-family:var(--body)}
 #masLogin img{width:96px;height:96px;border-radius:18px}#masLogin h1{font-size:20px;margin:10px 0 2px;color:#14365d}
 #masLogin input{width:100%;padding:12px;border:1px solid #c9d0c9;border-radius:10px;font-size:18px;text-align:center;letter-spacing:2px;margin-top:16px;box-sizing:border-box}
 #masLogin button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#1f5aa6;color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+#masLogin input[type=email],#masLogin input[inputmode]{letter-spacing:0;font-size:16px}
 #masLogin .msg{color:#b42318;min-height:20px;margin-top:8px;font-size:13px}
 #masModal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10001;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl}
 #masModal .box{background:#fff;color:#18201d;border-radius:14px;max-width:640px;width:100%;padding:18px}
@@ -239,36 +240,72 @@ function rpc(action,p){
   return new Promise(function(res,rej){
     if(window.google&&google.script&&google.script.run){google.script.run.withSuccessHandler(res).withFailureHandler(rej).api(action,TOK,p||{});}
     else fetch(API,{method:'POST',body:JSON.stringify({action:action,token:TOK,p:p||{}})}).then(function(r){return r.json();}).then(res,rej);
-  }).then(function(r){ if(r&&r.auth&&action!=='login'){ TOK=null; try{localStorage.removeItem('mas_tok');}catch(e){} var sp=savedPin(); if(sp&&!rpc._re){ rpc._re=1; return doLogin(sp,true).then(function(x){ rpc._re=0; if(x.ok) return rpc(action,p); logout(true); throw new Error('auth'); }); } logout(true); throw new Error('auth'); } return r; });
+  }).then(function(r){ if(r&&r.auth&&action!=='login'){ TOK=null; try{localStorage.removeItem('mas_tok');}catch(e){} var sp=savedPin(); if(sp&&!rpc._re){ rpc._re=1; return doLogin(savedEmail(),sp,true).then(function(x){ rpc._re=0; if(x.ok) return rpc(action,p); logout(true); throw new Error('auth'); }); } logout(true); throw new Error('auth'); } return r; });
 }
 window.MAS={rpc:rpc};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 
 /* ---------- login ---------- */
 function savedPin(){try{return localStorage.getItem('mas_pin')||'';}catch(e){return '';}}
-function doLogin(pin,remember){
-  return rpc('login',{pin:pin}).then(function(r){
+function savedEmail(){try{return localStorage.getItem('mas_email')||'';}catch(e){return '';}}
+function doLogin(email,pin,remember){
+  return rpc('login',{email:email,pin:pin}).then(function(r){
     if(!r.ok) return r;
-    TOK=r.token; try{localStorage.setItem('mas_tok',TOK); if(remember) localStorage.setItem('mas_pin',pin); else localStorage.removeItem('mas_pin');}catch(e){}
+    TOK=r.token; try{localStorage.setItem('mas_tok',TOK); localStorage.setItem('mas_email',email); if(remember) localStorage.setItem('mas_pin',pin); else localStorage.removeItem('mas_pin');}catch(e){}
     return r;});
 }
-function showLogin(msg){
+function loginShell(inner){
   var d=document.getElementById('masLogin'); if(!d){d=document.createElement('div');d.id='masLogin';document.body.appendChild(d);}
-  var sp=savedPin();
-  d.innerHTML='<form class="card" id="masForm" action="#" autocomplete="on"><img src="'+LOGO+'" alt="MAS"><h1>MAS Customer</h1><div style="color:#5b6560;font-size:13px">ماس للاستشارات الهندسية</div>'+
-    '<input type="text" name="username" autocomplete="username" value="MAS Customer" style="display:none" aria-hidden="true">'+
+  d.innerHTML='<form class="card" id="masForm" action="#" autocomplete="on"><img src="'+LOGO+'" alt="MAS"><h1>MAS Customer</h1><div style="color:#5b6560;font-size:13px">ماس للاستشارات الهندسية</div>'+inner+'</form>';
+  return document.getElementById('masForm');
+}
+function busy(b,on,t){b.disabled=on;b.textContent=t;}
+function showLogin(msg){
+  var sp=savedPin(), se=savedEmail();
+  var f=loginShell(
+    '<input id="masEmail" name="username" type="email" autocomplete="username" placeholder="الإيميل" dir="ltr" value="'+esc(se)+'">'+
     '<input id="masPin" name="password" type="password" autocomplete="current-password" placeholder="كلمة السر" dir="ltr" value="'+esc(sp)+'">'+
-    '<label style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:14px;color:#18201d"><input type="checkbox" id="masRem" '+(sp||!localStorage.getItem('mas_pin_off')?'checked':'')+' style="width:18px;height:18px;margin:0">احفظ كلمة السر على الجهاز ده</label>'+
-    '<button id="masGo" type="submit">دخول</button><div class="msg" id="masMsg">'+esc(msg||'')+'</div></form>';
-  var f=document.getElementById('masForm');
-  f.onsubmit=function(ev){ev.preventDefault();var b=document.getElementById('masGo');b.disabled=true;b.textContent='جاري الدخول…';
+    '<label style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:14px;color:#18201d"><input type="checkbox" id="masRem" '+(sp||!localStorage.getItem('mas_pin_off')?'checked':'')+' style="width:18px;height:18px;margin:0">احفظ بيانات الدخول على الجهاز ده</label>'+
+    '<button id="masGo" type="submit">دخول</button><div class="msg" id="masMsg">'+esc(msg||'')+'</div>'+
+    '<a href="#" id="masForgot" style="display:block;margin-top:10px;font-size:13px;color:#1f5aa6">نسيت كلمة السر؟</a>');
+  f.onsubmit=function(ev){ev.preventDefault();var b=document.getElementById('masGo');busy(b,true,'جاري الدخول…');
     var rem=document.getElementById('masRem').checked; try{ if(rem) localStorage.removeItem('mas_pin_off'); else localStorage.setItem('mas_pin_off','1'); }catch(e){}
-    doLogin(document.getElementById('masPin').value.trim(),rem).then(function(r){
-      if(!r.ok){document.getElementById('masMsg').textContent=r.err||'كلمة السر غلط';b.disabled=false;b.textContent='دخول';return;}
+    var em=document.getElementById('masEmail').value.trim().toLowerCase(), pn=document.getElementById('masPin').value.trim();
+    if(!em||!pn){document.getElementById('masMsg').textContent='اكتب الإيميل وكلمة السر';busy(b,false,'دخول');return false;}
+    doLogin(em,pn,rem).then(function(r){
+      if(!r.ok){document.getElementById('masMsg').textContent=r.err||'الإيميل أو كلمة السر غلط';busy(b,false,'دخول');return;}
       start();
-    },function(e){document.getElementById('masMsg').textContent='تعذّر الاتصال — جرّب تاني';b.disabled=false;b.textContent='دخول';});
+    },function(){document.getElementById('masMsg').textContent='تعذّر الاتصال — جرّب تاني';busy(b,false,'دخول');});
     return false;};
-  setTimeout(function(){var i=document.getElementById('masPin');if(i&&!i.value)i.focus();},50);
+  document.getElementById('masForgot').onclick=function(e){e.preventDefault();showForgot(document.getElementById('masEmail').value.trim());};
+  setTimeout(function(){var i=document.getElementById(se?'masPin':'masEmail');if(i&&!i.value)i.focus();},50);
+}
+function showForgot(email){
+  var f=loginShell('<div style="font-size:14px;margin:8px 0">اكتب إيميلك وهنبعتلك كود تغيّر بيه كلمة السر</div>'+
+    '<input id="fEmail" type="email" placeholder="الإيميل" dir="ltr" value="'+esc(email||'')+'">'+
+    '<button id="fGo" type="submit">ابعت الكود</button><div class="msg" id="fMsg"></div>'+
+    '<a href="#" id="fBack" style="display:block;margin-top:10px;font-size:13px;color:#1f5aa6">رجوع للدخول</a>');
+  document.getElementById('fBack').onclick=function(e){e.preventDefault();showLogin();};
+  f.onsubmit=function(ev){ev.preventDefault();var b=document.getElementById('fGo'),em=document.getElementById('fEmail').value.trim().toLowerCase();
+    if(!em){document.getElementById('fMsg').textContent='اكتب إيميلك';return false;}
+    busy(b,true,'جاري الإرسال…');
+    rpc('forgot',{email:em}).then(function(r){ if(!r.ok){document.getElementById('fMsg').textContent=r.err;busy(b,false,'ابعت الكود');return;} showReset(em,r.msg); },
+      function(){document.getElementById('fMsg').textContent='تعذّر الاتصال — جرّب تاني';busy(b,false,'ابعت الكود');});
+    return false;};
+}
+function showReset(email,note){
+  var f=loginShell('<div style="font-size:14px;margin:8px 0">'+esc(note||'')+'</div>'+
+    '<input id="rCode" inputmode="numeric" placeholder="الكود اللي وصلك" dir="ltr">'+
+    '<input id="rPin" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة (8 على الأقل، حروف وأرقام)" dir="ltr">'+
+    '<button id="rGo" type="submit">غيّر كلمة السر وادخل</button><div class="msg" id="rMsg"></div>'+
+    '<a href="#" id="rBack" style="display:block;margin-top:10px;font-size:13px;color:#1f5aa6">رجوع للدخول</a>');
+  document.getElementById('rBack').onclick=function(e){e.preventDefault();showLogin();};
+  f.onsubmit=function(ev){ev.preventDefault();var b=document.getElementById('rGo'),pn=document.getElementById('rPin').value.trim();busy(b,true,'جاري الحفظ…');
+    rpc('resetCode',{email:email,code:document.getElementById('rCode').value.trim(),pin:pn}).then(function(r){
+      if(!r.ok){document.getElementById('rMsg').textContent=r.err;busy(b,false,'غيّر كلمة السر وادخل');return;}
+      doLogin(email,pn,!localStorage.getItem('mas_pin_off')).then(function(x){ if(x.ok) start(); else showLogin(x.err); });
+    },function(){document.getElementById('rMsg').textContent='تعذّر الاتصال — جرّب تاني';busy(b,false,'غيّر كلمة السر وادخل');});
+    return false;};
 }
 function logout(silent){ if(TOK&&!silent){ try{ if(navigator.serviceWorker&&navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function(r){return r.pushManager&&r.pushManager.getSubscription();}).then(function(sb){ if(sb){ rpc('pushUnsub',{endpoint:sb.endpoint}).catch(function(){}); sb.unsubscribe(); } }).catch(function(){}); }catch(e){} rpc('logout').catch(function(){});} TOK=null;try{localStorage.removeItem('mas_tok'); if(!silent) localStorage.removeItem('mas_pin');}catch(e){} location.reload(); }
 
@@ -347,7 +384,7 @@ function settings(){
   var m=document.createElement('div');m.id='masModal'; var A=ME.role==='admin';
   m.innerHTML='<div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">الإعدادات</b><button class="b g" id="mx" style="width:auto;max-width:120px;margin:0">إغلاق ✕</button></div>'+
    '<h3>بياناتي</h3><label>الاسم</label><input id="pn" value="'+esc(ME.name)+'"><label>الإيميل (الإشعارات بتوصل عليه)</label><input id="pe" dir="ltr" value="'+esc(ME.email)+'"><label>الموبايل</label><input id="pp" dir="ltr" value="'+esc(ME.phone)+'"><button class="b" id="ps">احفظ البيانات</button> <span id="pm"></span>'+
-   '<h3>تغيير كلمة السر</h3><label>كلمة السر الحالية</label><input id="o1" type="password" dir="ltr"><label>الجديدة (8 على الأقل، حروف وأرقام — ومينفعش تكون زي حد تاني)</label><input id="o2" type="password" dir="ltr"><button class="b" id="os">غيّر كلمة السر</button> <span id="om"></span>'+
+   '<h3>تغيير كلمة السر</h3><label>كلمة السر الحالية</label><input id="o1" type="password" dir="ltr"><label>الجديدة (8 على الأقل، حروف وأرقام)</label><input id="o2" type="password" dir="ltr" autocomplete="new-password"><button class="b" id="os">غيّر كلمة السر</button> <span id="om"></span>'+
    (A?'<h3>المستخدمين والصلاحيات</h3><div id="ul">جاري التحميل…</div>'+
       '<h3>إضافة مستخدم</h3><label>المعرّف (إيميل أو اسم قصير)</label><input id="nu" dir="ltr"><label>الاسم</label><input id="nn"><label>الوحدات (مثال: u301,u401)</label><input id="nm" dir="ltr"><label>الصلاحية</label><select id="nr"><option value="client">عميل — عرض فقط</option><option value="admin">أدمن — تعديل كامل</option></select><button class="b" id="na">إضافة</button> <span id="nmsg"></span>'+
       '<h3>إعدادات المشروع</h3><div id="pset"></div><button class="b" id="pss">احفظ إعدادات المشروع</button> <span id="psm"></span>'+
@@ -358,7 +395,7 @@ function settings(){
   var st=function(id,ok,t){var e=$(id);e.className=ok?'ok':'er';e.textContent=t;};
   $('mx').onclick=function(){m.remove();};
   $('ps').onclick=function(){rpc('saveProfile',{name:$('pn').value,email:$('pe').value,phone:$('pp').value}).then(function(r){st('pm',r.ok,r.ok?'اتحفظت ✔':r.err);if(r.ok){ME.name=$('pn').value.trim();ME.email=$('pe').value.trim();ME.phone=$('pp').value.trim();}});};
-  $('os').onclick=function(){var np=$('o2').value.trim();rpc('changePin',{old:$('o1').value,pin:np}).then(function(r){ if(r.ok){ try{ if(localStorage.getItem('mas_pin')) localStorage.setItem('mas_pin',np);}catch(e){} } st('om',r.ok,r.ok?'اتغيرت ✔':r.err);});};
+  $('os').onclick=function(){var np=$('o2').value.trim();rpc('changePin',{old:$('o1').value,pin:np}).then(function(r){ if(r.ok){ try{ if(localStorage.getItem('mas_pin')) localStorage.setItem('mas_pin',np);}catch(e){} $('o1').value='';$('o2').value=''; } st('om',r.ok,r.ok?'اتغيرت ✔':r.err);});};
   if(!A) return;
   var draw=function(){rpc('users').then(function(r){ if(!r.ok){$('ul').textContent=r.err;return;}
     if(r.appName)$('an').value=r.appName;
@@ -401,7 +438,8 @@ function start(){
 function boot(){
   var sp=savedPin();
   if(TOK) return start();
-  if(sp) return doLogin(sp,true).then(function(r){ if(r.ok) start(); else { try{localStorage.removeItem('mas_pin');}catch(e){} showLogin(); } },function(){ showLogin('تعذّر الاتصال — جرّب تاني'); });
+  if(sp&&!savedEmail()) return showLogin('خطوة واحدة جديدة: اكتب إيميلك مع كلمة السر مرة واحدة بس');
+  if(sp) return doLogin(savedEmail(),sp,true).then(function(r){ if(r.ok) start(); else { try{localStorage.removeItem('mas_pin');}catch(e){} showLogin(r.err); } },function(){ showLogin('تعذّر الاتصال — جرّب تاني'); });
   showLogin();
 }
 
