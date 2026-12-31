@@ -410,9 +410,10 @@ window.addEventListener('appinstalled',function(){DIP=null;instBtn();});
 function isStandalone(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}
 function instBtn(){var b=document.getElementById('masInst');if(!b)return;
   var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-  b.style.display=(!isStandalone()&&(DIP||ios))?'':'none';
+  b.style.display=isStandalone()?'none':'';
   b.onclick=function(){ if(DIP){DIP.prompt();DIP.userChoice.then(function(){DIP=null;instBtn();});}
-    else alert('للتثبيت على الآيفون: دوس زر المشاركة ⬆️ تحت، وبعدين «إضافة إلى الشاشة الرئيسية».'); };
+    else if(ios) alert('للتثبيت على الآيفون: دوس زر المشاركة ⬆️ تحت، وبعدين «إضافة إلى الشاشة الرئيسية».');
+    else alert('للتثبيت من كروم أو إيدج:\n1) دوس ⋮ (التلات نقط فوق)\n2) «الإرسال والحفظ والمشاركة» أو «التطبيقات»\n3) «تثبيت الصفحة كتطبيق» أو «تثبيت MAS Customer»\n\nعلى أندرويد: ⋮ ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'); };
 }
 document.addEventListener('DOMContentLoaded',boot);
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(function(){});}
