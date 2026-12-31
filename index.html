@@ -332,10 +332,11 @@ function whenReady(){return new Promise(function(res){ if(READY) res(); else rea
 /* ---------- top bar + settings ---------- */
 function bar(){
   var b=document.createElement('div');b.id='masBar';
-  b.innerHTML='<div class="in"><img src="'+LOGO+'" alt="MAS"><div class="t">MAS Customer<small>أهلاً، '+esc(ME.name)+(ME.role==='admin'?' — مدير النظام':'')+'</small></div><div class="sp"></div><button id="masSet">الإعدادات</button><button id="masOut">خروج</button></div>';
+  b.innerHTML='<div class="in"><img src="'+LOGO+'" alt="MAS"><div class="t">MAS Customer<small>أهلاً، '+esc(ME.name)+(ME.role==='admin'?' — مدير النظام':'')+'</small></div><div class="sp"></div><button id="masInst" style="display:none">📲 تثبيت التطبيق</button><button id="masSet">الإعدادات</button><button id="masOut">خروج</button></div>';
   document.body.insertBefore(b,document.body.firstChild);
   document.getElementById('masOut').onclick=function(){logout();};
   document.getElementById('masSet').onclick=settings;
+  instBtn();
 }
 function flat(o,p,out){out=out||[];Object.keys(o||{}).forEach(function(k){var v=o[k],key=p?p+'.'+k:k;
   if(v&&typeof v==='object'&&!Array.isArray(v))flat(v,key,out);else out.push([key,v]);});return out;}
@@ -401,6 +402,17 @@ function boot(){
   if(TOK) return start();
   if(sp) return doLogin(sp,true).then(function(r){ if(r.ok) start(); else { try{localStorage.removeItem('mas_pin');}catch(e){} showLogin(); } },function(){ showLogin('تعذّر الاتصال — جرّب تاني'); });
   showLogin();
+}
+
+var DIP=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();DIP=e;instBtn();});
+window.addEventListener('appinstalled',function(){DIP=null;instBtn();});
+function isStandalone(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}
+function instBtn(){var b=document.getElementById('masInst');if(!b)return;
+  var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  b.style.display=(!isStandalone()&&(DIP||ios))?'':'none';
+  b.onclick=function(){ if(DIP){DIP.prompt();DIP.userChoice.then(function(){DIP=null;instBtn();});}
+    else alert('للتثبيت على الآيفون: دوس زر المشاركة ⬆️ تحت، وبعدين «إضافة إلى الشاشة الرئيسية».'); };
 }
 document.addEventListener('DOMContentLoaded',boot);
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(function(){});}
