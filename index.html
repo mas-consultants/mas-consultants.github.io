@@ -347,7 +347,7 @@ function settings(){
   var m=document.createElement('div');m.id='masModal'; var A=ME.role==='admin';
   m.innerHTML='<div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">الإعدادات</b><button class="b g" id="mx" style="width:auto;max-width:120px;margin:0">إغلاق ✕</button></div>'+
    '<h3>بياناتي</h3><label>الاسم</label><input id="pn" value="'+esc(ME.name)+'"><label>الإيميل (الإشعارات بتوصل عليه)</label><input id="pe" dir="ltr" value="'+esc(ME.email)+'"><label>الموبايل</label><input id="pp" dir="ltr" value="'+esc(ME.phone)+'"><button class="b" id="ps">احفظ البيانات</button> <span id="pm"></span>'+
-   '<h3>تغيير كلمة السر</h3><label>كلمة السر الحالية</label><input id="o1" type="password" dir="ltr"><label>الجديدة (6 على الأقل)</label><input id="o2" type="password" dir="ltr"><button class="b" id="os">غيّر كلمة السر</button> <span id="om"></span>'+
+   '<h3>تغيير كلمة السر</h3><label>كلمة السر الحالية</label><input id="o1" type="password" dir="ltr"><label>الجديدة (8 على الأقل، حروف وأرقام — ومينفعش تكون زي حد تاني)</label><input id="o2" type="password" dir="ltr"><button class="b" id="os">غيّر كلمة السر</button> <span id="om"></span>'+
    (A?'<h3>المستخدمين والصلاحيات</h3><div id="ul">جاري التحميل…</div>'+
       '<h3>إضافة مستخدم</h3><label>المعرّف (إيميل أو اسم قصير)</label><input id="nu" dir="ltr"><label>الاسم</label><input id="nn"><label>الوحدات (مثال: u301,u401)</label><input id="nm" dir="ltr"><label>الصلاحية</label><select id="nr"><option value="client">عميل — عرض فقط</option><option value="admin">أدمن — تعديل كامل</option></select><button class="b" id="na">إضافة</button> <span id="nmsg"></span>'+
       '<h3>إعدادات المشروع</h3><div id="pset"></div><button class="b" id="pss">احفظ إعدادات المشروع</button> <span id="psm"></span>'+
@@ -358,7 +358,7 @@ function settings(){
   var st=function(id,ok,t){var e=$(id);e.className=ok?'ok':'er';e.textContent=t;};
   $('mx').onclick=function(){m.remove();};
   $('ps').onclick=function(){rpc('saveProfile',{name:$('pn').value,email:$('pe').value,phone:$('pp').value}).then(function(r){st('pm',r.ok,r.ok?'اتحفظت ✔':r.err);if(r.ok){ME.name=$('pn').value.trim();ME.email=$('pe').value.trim();ME.phone=$('pp').value.trim();}});};
-  $('os').onclick=function(){rpc('changePin',{old:$('o1').value,pin:$('o2').value}).then(function(r){st('om',r.ok,r.ok?'اتغيرت ✔':r.err);});};
+  $('os').onclick=function(){var np=$('o2').value.trim();rpc('changePin',{old:$('o1').value,pin:np}).then(function(r){ if(r.ok){ try{ if(localStorage.getItem('mas_pin')) localStorage.setItem('mas_pin',np);}catch(e){} } st('om',r.ok,r.ok?'اتغيرت ✔':r.err);});};
   if(!A) return;
   var draw=function(){rpc('users').then(function(r){ if(!r.ok){$('ul').textContent=r.err;return;}
     if(r.appName)$('an').value=r.appName;
